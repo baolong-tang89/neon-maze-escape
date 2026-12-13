@@ -28,3 +28,7 @@ Vanilla HTML/CSS/JS, Canvas 2D rendering, BFS solver for hints and par time.
 - `index.html` — the playable game as a single zero-dependency file;
   open it in any browser, no build step.
 - `LICENSE` — MIT.
+
+[![make.fun · best-maze-game-20261212-1200](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+[![rank](https://make.fun/badge/best-maze-game-20261212-1200/baolong-tang89/neon-maze-escape/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+[![reward](https://make.fun/badge/best-maze-game-20261212-1200/baolong-tang89/neon-maze-escape/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
