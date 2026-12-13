@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Maze Runner — How Fast Can You Escape?</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#0f0c29,#302b63,#24243e);min-height:100vh;color:#fff;display:flex;flex-direction:column;align-items:center;padding:14px 10px 24px;overflow-x:hidden}
+  h1{font-size:clamp(26px,6vw,42px);letter-spacing:2px;background:linear-gradient(90deg,#f7971e,#ffd200,#21d4fd);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;margin:4px 0 2px}
+  .sub{color:#b8b8d9;font-size:14px;margin-bottom:12px;text-align:center}
+  .hud{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
+  .stat{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 16px;text-align:center;min-width:84px;backdrop-filter:blur(4px)}
+  .stat .v{font-size:20px;font-weight:700}
+  .stat .k{font-size:11px;color:#aab;letter-spacing:1px;text-transform:uppercase}
+  #wrap{position:relative;width:min(92vw,560px);aspect-ratio:1}
+  canvas{width:100%;height:100%;display:block;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 3px rgba(255,255,255,.12);background:#17142e;touch-action:none}
+  .overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,8,32,.82);border-radius:16px;text-align:center;padding:20px;z-index:5}
+  .overlay.show{display:flex}
+  .overlay h2{font-size:32px;margin-bottom:8px}
+  .overlay p{color:#cfcfe8;margin:4px 0;font-size:16px}
+  .stars{font-size:40px;letter-spacing:6px;margin:10px 0;color:#ffd200}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  button{cursor:pointer;border:none;border-radius:999px;padding:11px 22px;font-size:15px;font-weight:700;color:#1a1430;background:linear-gradient(90deg,#f7971e,#ffd200);box-shadow:0 6px 18px rgba(247,151,30,.4);transition:transform .12s}
+  button:hover{transform:translateY(-2px)}
+  button.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.3)}
+  .dpad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:6px;margin-top:16px;justify-content:center}
+  .dpad button{padding:0;font-size:22px;border-radius:16px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:none}
+  .dpad button:active{background:rgba(255,210,0,.5)}
+  .dpad .empty{visibility:hidden}
+  .hint{color:#8f8fb8;font-size:13px;margin-top:14px;text-align:center;line-height:1.7}
+  @media(min-width:760px){.dpad{display:none}}
+</style>
+</head>
+<body>
+<h1>🌀 MAZE RUNNER</h1>
+<div class="sub">Escape the maze, grab the coins, beat the clock. Every level gets bigger.</div>
+
+<div class="hud">
+  <div class="stat"><div class="v" id="level">1</div><div class="k">Level</div></div>
+  <div class="stat"><div class="v" id="time">0.0s</div><div class="k">Time</div></div>
+  <div class="stat"><div class="v" id="steps">0</div><div class="k">Steps</div></div>
+  <div class="stat"><div class="v" id="coins">0/0</div><div class="k">Coins</div></div>
+  <div class="stat"><div class="v" id="best">—</div><div class="k">Best</div></div>
+</div>
+
+<div id="wrap">
+  <canvas id="game" width="720" height="720"></canvas>
+  <div class="overlay" id="winBox">
+    <h2>🎉 You Escaped!</h2>
+    <div class="stars" id="stars">★★★</div>
+    <p id="winInfo"></p>
+    <div class="btns">
+      <button id="nextBtn">Next Level ▶</button>
+      <button class="ghost" id="replayBtn">Replay</button>
+    </div>
+  </div>
+  <div class="overlay" id="pauseBox">
+    <h2>⏸ Paused</h2>
+    <p>Take a breath. The maze isn't going anywhere.</p>
+    <div class="btns"><button id="resumeBtn">Resume ▶</button></div>
+  </div>
+</div>
+
+<div class="btns">
+  <button class="ghost" id="newBtn">↻ New Maze</button>
+  <button class="ghost" id="hintBtn">💡 Hint (<span id="hints">3</span>)</button>
+  <button class="ghost" id="pauseBtn">⏸ Pause</button>
+  <button class="ghost" id="soundBtn">🔊 Sound</button>
+</div>
+
+<div class="dpad">
+  <span class="empty"></span><button data-dir="up">▲</button><span class="empty"></span>
+  <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+  <span class="empty"></span><span class="empty"></span><span class="empty"></span>
+</div>
+
+<div class="hint">⌨️ Arrow keys / WASD to move &nbsp;•&nbsp; 📱 Swipe or use the pad<br>
+Collect every coin for a perfect run. Hints reveal the path for 2 seconds.</div>
+
+<script>
+'use strict';
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+const OPP={up:'down',down:'up',left:'right',right:'left'};
+
+let level=1,cols,rows,cells,player,goal,coins,steps,startTime,elapsed,timer=null;
+let playing=false,paused=false,hintsLeft=3,hintUntil=0,hintPath=[],soundOn=true,anim=null;
+let px,py; // smooth render position
+
+// ---------- audio ----------
+let AC=null;
+function beep(f,d=0.09,type='sine',g=0.12){
+  if(!soundOn)return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(),gn=AC.createGain();
+    o.type=type;o.frequency.value=f;
+    gn.gain.setValueAtTime(g,AC.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+d);
+    o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+d);
+  }catch(e){}
+}
+const sStep=()=>beep(320,0.05,'triangle',0.05);
+const sCoin=()=>{beep(880,0.09);setTimeout(()=>beep(1320,0.14),70);};
+const sWall=()=>beep(140,0.08,'square',0.06);
+const sWin =()=>{[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.22,'triangle',0.15),i*130));};
+
+// ---------- maze generation (recursive backtracker) ----------
+function genMaze(c,r){
+  const grid=[];
+  for(let y=0;y<r;y++)for(let x=0;x<c;x++)
+    grid.push({x,y,walls:{up:true,down:true,left:true,right:true},seen:false});
+  const at=(x,y)=>(x<0||y<0||x>=c||y>=r)?null:grid[y*c+x];
+  const stack=[grid[0]];grid[0].seen=true;
+  while(stack.length){
+    const cur=stack[stack.length-1];
+    const opts=Object.keys(DIRS).filter(d=>{
+      const n=at(cur.x+DIRS[d][0],cur.y+DIRS[d][1]);return n&&!n.seen;
+    });
+    if(!opts.length){stack.pop();continue;}
+    const d=opts[Math.floor(Math.random()*opts.length)];
+    const nxt=at(cur.x+DIRS[d][0],cur.y+DIRS[d][1]);
+    cur.walls[d]=false;nxt.walls[OPP[d]]=false;nxt.seen=true;stack.push(nxt);
+  }
+  // knock down a few extra walls to create loops (more fun, less dead-end frustration)
+  const extra=Math.floor(c*r*0.06);
+  for(let i=0;i<extra;i++){
+    const cell=grid[Math.floor(Math.random()*grid.length)];
+    const d=Object.keys(DIRS)[Math.floor(Math.random()*4)];
+    const n=at(cell.x+DIRS[d][0],cell.y+DIRS[d][1]);
+    if(n){cell.walls[d]=false;n.walls[OPP[d]]=false;}
+  }
+  return grid;
+}
+const cellAt=(x,y)=>cells[y*cols+x];
+
+// BFS shortest path (for hint + par time)
+function solve(sx,sy,tx,ty){
+  const prev=new Map(),q=[[sx,sy]],key=(x,y)=>y*cols+x;
+  prev.set(key(sx,sy),null);
+  while(q.length){
+    const[x,y]=q.shift();
+    if(x===tx&&y===ty){
+      const path=[];let k=key(x,y);
+      while(k!==null){path.push([k%cols,Math.floor(k/cols)]);k=prev.get(k);}
+      return path.reverse();
+    }
+    for(const d in DIRS){
+      if(cellAt(x,y).walls[d])continue;
+      const nx=x+DIRS[d][0],ny=y+DIRS[d][1];
+      if(!prev.has(key(nx,ny))){prev.set(key(nx,ny),key(x,y));q.push([nx,ny]);}
+    }
+  }
+  return[];
+}
+
+// ---------- game flow ----------
+function startLevel(lv){
+  level=lv;
+  const size=Math.min(9+(lv-1)*2,31);       // 9,11,13,... up to 31
+  cols=size;rows=size;
+  cells=genMaze(cols,rows);
+  player={x:0,y:0};px=0;py=0;
+  goal={x:cols-1,y:rows-1};
+  // scatter coins away from start/goal
+  coins=new Set();
+  const want=Math.min(3+lv,12);
+  while(coins.size<want){
+    const x=Math.floor(Math.random()*cols),y=Math.floor(Math.random()*rows);
+    if((x===0&&y===0)||(x===goal.x&&y===goal.y))continue;
+    coins.add(y*cols+x);
+  }
+  steps=0;elapsed=0;hintsLeft=3;hintUntil=0;
+  playing=true;paused=false;
+  $('winBox').classList.remove('show');
+  $('pauseBox').classList.remove('show');
+  updateHUD();
+  clearInterval(timer);
+  startTime=performance.now();
+  timer=setInterval(()=>{if(playing&&!paused){elapsed=(performance.now()-startTime)/1000;$('time').textContent=elapsed.toFixed(1)+'s';}},100);
+  cancelAnimationFrame(anim);loop();
+}
+function updateHUD(){
+  $('level').textContent=level;
+  $('steps').textContent=steps;
+  $('hints').textContent=hintsLeft;
+  const got=coinTotal-coins.size;
+  $('coins').textContent=got+'/'+coinTotal;
+  const b=localStorage.getItem('mazeBest'+level);
+  $('best').textContent=b?(+b).toFixed(1)+'s':'—';
+}
+let coinTotal=0;
+const _start=startLevel;
+startLevel=function(lv){_start(lv);coinTotal=coins.size;updateHUD();};
+
+function move(dir){
+  if(!playing||paused)return;
+  const c=cellAt(player.x,player.y);
+  if(c.walls[dir]){sWall();return;}
+  player.x+=DIRS[dir][0];player.y+=DIRS[dir][1];steps++;sStep();
+  const k=player.y*cols+player.x;
+  if(coins.has(k)){coins.delete(k);sCoin();}
+  updateHUD();
+  if(player.x===goal.x&&player.y===goal.y)win();
+}
+function win(){
+  playing=false;clearInterval(timer);sWin();
+  const par=solve(0,0,goal.x,goal.y).length;
+  const allCoins=coins.size===0;
+  let stars=1;
+  if(elapsed<=par*0.9)stars++;
+  if(allCoins)stars++;
+  $('stars').textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+  $('winInfo').innerHTML=
+    `Level ${level} cleared in <b>${elapsed.toFixed(1)}s</b> with ${steps} steps.<br>`+
+    `Coins: ${coinTotal-coins.size}/${coinTotal}${allCoins?' — perfect run! 🏆':''}`;
+  const b=localStorage.getItem('mazeBest'+level);
+  if(!b||elapsed<+b)localStorage.setItem('mazeBest'+level,elapsed);
+  setTimeout(()=>$('winBox').classList.add('show'),350);
+}
+
+// ---------- rendering ----------
+function draw(now){
+  const W=cv.width,cs=W/cols;
+  ctx.clearRect(0,0,W,W);
+  // floor checker
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    ctx.fillStyle=(x+y)%2?'#1d1940':'#221d4d';
+    ctx.fillRect(x*cs,y*cs,cs,cs);
+  }
+  // hint path
+  if(now<hintUntil&&hintPath.length){
+    ctx.strokeStyle='rgba(255,210,0,.85)';ctx.lineWidth=cs*0.28;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();
+    hintPath.forEach(([x,y],i)=>{
+      const cx=(x+.5)*cs,cy=(y+.5)*cs;
+      i?ctx.lineTo(cx,cy):ctx.moveTo(cx,cy);
+    });
+    ctx.stroke();
+  }
+  // goal flag (pulsing)
+  const pulse=1+Math.sin(now/280)*0.12;
+  ctx.save();
+  ctx.translate((goal.x+.5)*cs,(goal.y+.5)*cs);ctx.scale(pulse,pulse);
+  ctx.fillStyle='rgba(46,213,115,.25)';
+  ctx.beginPath();ctx.arc(0,0,cs*.46,0,7);ctx.fill();
+  ctx.font=`${cs*.72}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('🏁',0,cs*.04);
+  ctx.restore();
+  // coins (spinning)
+  coins.forEach(k=>{
+    const x=k%cols,y=Math.floor(k/cols);
+    const sq=Math.abs(Math.cos(now/320+x+y));
+    ctx.save();
+    ctx.translate((x+.5)*cs,(y+.5)*cs);ctx.scale(Math.max(sq,.18),1);
+    ctx.fillStyle='#ffd200';ctx.strokeStyle='#e0a800';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,cs*.26,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#8a6400';ctx.font=`bold ${cs*.34}px sans-serif`;
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('$',0,1);
+    ctx.restore();
+  });
+  // walls
+  ctx.strokeStyle='#7b6fd6';ctx.lineWidth=Math.max(3,cs*0.14);ctx.lineCap='round';
+  ctx.shadowColor='rgba(123,111,214,.8)';ctx.shadowBlur=6;
+  ctx.beginPath();
+  for(const c of cells){
+    const x=c.x*cs,y=c.y*cs;
+    if(c.walls.up){ctx.moveTo(x,y);ctx.lineTo(x+cs,y);}
+    if(c.walls.left){ctx.moveTo(x,y);ctx.lineTo(x,y+cs);}
+    if(c.y===rows-1&&c.walls.down){ctx.moveTo(x,y+cs);ctx.lineTo(x+cs,y+cs);}
+    if(c.x===cols-1&&c.walls.right){ctx.moveTo(x+cs,y);ctx.lineTo(x+cs,y+cs);}
+  }
+  ctx.stroke();ctx.shadowBlur=0;
+  // player (smooth glide + glow)
+  px+=(player.x-px)*0.35;py+=(player.y-py)*0.35;
+  const cx=(px+.5)*cs,cy=(py+.5)*cs;
+  const grad=ctx.createRadialGradient(cx-cs*.12,cy-cs*.12,cs*.05,cx,cy,cs*.38);
+  grad.addColorStop(0,'#ffe9a8');grad.addColorStop(.55,'#ffb347');grad.addColorStop(1,'#f7971e');
+  ctx.shadowColor='rgba(247,151,30,.9)';ctx.shadowBlur=18;
+  ctx.fillStyle=grad;
+  ctx.beginPath();ctx.arc(cx,cy,cs*.34,0,7);ctx.fill();
+  ctx.shadowBlur=0;
+  // eyes look toward goal-ish (cute face)
+  ctx.fillStyle='#1a1430';
+  ctx.beginPath();ctx.arc(cx-cs*.12,cy-cs*.06,cs*.055,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(cx+cs*.12,cy-cs*.06,cs*.055,0,7);ctx.fill();
+  ctx.strokeStyle='#1a1430';ctx.lineWidth=Math.max(2,cs*.05);
+  ctx.beginPath();ctx.arc(cx,cy+cs*.05,cs*.15,0.15*Math.PI,0.85*Math.PI);ctx.stroke();
+}
+function loop(now){
+  draw(now||performance.now());
+  anim=requestAnimationFrame(loop);
+}
+
+// ---------- input ----------
+const KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
+              ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown',e=>{
+  if(KEYMAP[e.code]){e.preventDefault();move(KEYMAP[e.code]);}
+  if(e.code==='KeyP'||e.code==='Escape')togglePause();
+  if(e.code==='KeyR')startLevel(level);
+  if(e.code==='KeyH')useHint();
+  if(e.code==='Enter'&&!playing&&$('winBox').classList.contains('show'))startLevel(level+1);
+});
+let tx=0,ty=0;
+cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+cv.addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.hypot(dx,dy)<24)return;
+  move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
+},{passive:true});
+document.querySelectorAll('.dpad button').forEach(b=>{
+  b.addEventListener('click',()=>move(b.dataset.dir));
+});
+function useHint(){
+  if(!playing||paused||hintsLeft<=0)return;
+  hintsLeft--;hintPath=solve(player.x,player.y,goal.x,goal.y);
+  hintUntil=performance.now()+2000;beep(660,0.12,'triangle',0.1);updateHUD();
+}
+function togglePause(){
+  if(!playing)return;
+  paused=!paused;
+  if(paused){clearInterval(timer);$('pauseBox').classList.add('show');}
+  else{
+    $('pauseBox').classList.remove('show');
+    startTime=performance.now()-elapsed*1000;
+    timer=setInterval(()=>{if(playing&&!paused){elapsed=(performance.now()-startTime)/1000;$('time').textContent=elapsed.toFixed(1)+'s';}},100);
+  }
+}
+$('newBtn').onclick=()=>startLevel(level);
+$('hintBtn').onclick=useHint;
+$('pauseBtn').onclick=togglePause;
+$('resumeBtn').onclick=togglePause;
+$('nextBtn').onclick=()=>startLevel(level+1);
+$('replayBtn').onclick=()=>startLevel(level);
+$('soundBtn').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'🔊 Sound':'🔇 Muted';};
+
+startLevel(1);
+</script>
+</body>
+</html>
